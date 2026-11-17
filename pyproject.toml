@@ -1,0 +1,36 @@
+[project]
+name = "meetrec"
+version = "0.1.0"
+description = "Widget flottant d'enregistrement et de transcription de réunions (Windows)"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "PySide6-Essentials>=6.7",
+    "PySide6-Addons>=6.7",  # QtMultimedia : écoute de l'enregistrement dans l'historique
+    "PyAudioWPatch>=0.2.12.6",
+    "numpy>=1.26",
+    "soxr>=0.5",
+    "av>=12",
+    "keyring>=25",
+    "pycaw>=20240210",
+    "comtypes>=1.4",
+    "faster-whisper>=1.1",
+    "sherpa-onnx>=1.10",
+    "anthropic>=0.40",
+    "httpx>=0.27",
+    "python-docx>=1.1",
+]
+
+[project.optional-dependencies]
+# Bibliothèques CUDA pour Whisper sur GPU NVIDIA
+gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
