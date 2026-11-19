@@ -266,3 +266,14 @@ def test_hermes_sends_long_prompt_through_a_file(monkeypatch, tmp_path: Path):
     assert all(len(arg) < 1000 for arg in seen["command"])
     assert "a" * 90000 in seen["content"]
     assert "-z" not in seen["command"]
+
+
+# --- partage d'écran ---
+def test_sharing_detection_from_control_windows():
+    from meetrec.platform.share_detect import sharing_in
+
+    assert not sharing_in([("Notepad", "Sans titre"), ("Chrome_WidgetWin_1", "Board - Jira"), ("ZPPTMainFrmWndClassEx", "Zoom Meeting")])
+    assert sharing_in([("ZPFloatToolbarClass", "")])
+    assert sharing_in([("Chrome_WidgetWin_1", "meet.google.com is sharing your screen")])
+    assert sharing_in([("TeamsWnd", "Barre de contrôle du partage")])
+    assert sharing_in([("X", "Vous partagez votre écran")])
