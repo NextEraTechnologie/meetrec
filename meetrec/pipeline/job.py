@@ -30,7 +30,7 @@ def percent_of(message: str, current: int = 0) -> int:
         value = base + span * int(m.group(2)) / 100
     else:
         steps = (("Compression", 1), ("Chargement", 3), ("Analyse des voix", 72), ("Traduction", 80), ("Lecture des captures", 84),
-                 ("Rédaction", 88), ("Export", 97), ("Envoi", 99))
+                 ("Correction", 86), ("Rédaction", 88), ("Export", 97), ("Envoi", 99))
         value = next((v for prefix, v in steps if message.startswith(prefix)), current)
     return max(current, min(99, int(value)))
 
@@ -121,8 +121,11 @@ def summarize(meeting_id: int, settings: Settings, store: Store, report: Report)
 
     Sans LLM utilisable, la traduction se rabat sur le modèle local s'il est installé.
     """
+    from .. import context
+    from ..config import SECRET_CALENDAR, get_secret
     from ..export.document import transcript_text
     from . import screens, translate_local
+    from .correct import build_context, correct_segments
     from .summarize import LLMError, make_llm, summarize_meeting, translate_to_french
 
     rows = [dict(r) for r in store.list_segments(meeting_id)]
@@ -181,12 +184,29 @@ def summarize(meeting_id: int, settings: Settings, store: Store, report: Report)
                 screens.cleanup(folder)
         except LLMError as exc:
             warning = (warning + " " if warning else "") + f"Captures d'écran non lues : {exc}"
+
+    # 3. Titre et participants (calendrier, fenêtre de visio), puis correction de la transcription
+    meeting = store.get_meeting(meeting_id)
+    info = context.gather(folder, meeting["started_at"], get_secret(SECRET_CALENDAR), (settings.email_address,))
+    found_title = context.context_title(info)
+    if found_title and context.DEFAULT_TITLE.match(meeting["title"]):
+        store.update_meeting(meeting_id, title=found_title)
+    participants = info.get("participants", [])
+    if llm is not None and settings.correct_transcript and (participants or screen_notes.strip()):
+        report("Correction de la transcription…")
+        try:
+            title = store.get_meeting(meeting_id)["title"]
+            correct_segments(llm, [dict(r) for r in store.list_segments(meeting_id)], store.speakers(meeting_id),
+                             build_context(participants, screen_notes, title), on_batch=store.set_corrections)
+        except LLMError as exc:
+            warning = (warning + " " if warning else "") + f"Correction de la transcription impossible : {exc}"
+
     if llm is not None:
         report("Rédaction du compte rendu…")
         try:
             meeting = store.get_meeting(meeting_id)
             summary = summarize_meeting(llm, meeting["title"], transcript_text(store, meeting_id),
-                                        [dict(m) for m in store.list_markers(meeting_id)], screen_notes)
+                                        [dict(m) for m in store.list_markers(meeting_id)], screen_notes, participants)
             store.update_meeting(meeting_id, summary_md=summary)
         except LLMError as exc:
             warning = str(exc)

@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import os
 import shutil
+from bisect import bisect_right
 from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QColor, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-    QPushButton, QSlider, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
+    QPushButton, QSlider, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QTextEdit,
     QVBoxLayout, QWidget,
 )
 
@@ -127,6 +129,9 @@ class HistoryWindow(QWidget):
         self.audio_out = QAudioOutput(self)
         self.player.setAudioOutput(self.audio_out)
         self._playing_state = QMediaPlayer.PlaybackState.PlayingState
+        self._stopped_state = QMediaPlayer.PlaybackState.StoppedState
+        self._starts: list[int] = []
+        self._current_block = -1
         self.player.positionChanged.connect(self._on_position)
         self.player.durationChanged.connect(lambda d: self.slider.setRange(0, d))
         self.player.playbackStateChanged.connect(
@@ -224,12 +229,19 @@ class HistoryWindow(QWidget):
         self.summary_view.setMarkdown(summary)
 
         html = []
+        self._starts = []
+        text_color = self.transcript_view.palette().text().color().name()
         for p in paragraphs(rows):
+            self._starts.append(int(p["start"] * 1000))
+            # toute la phrase est cliquable : un clic lance l'écoute à cet endroit
             html.append(
-                f"<p><a href='t:{int(p['start'] * 1000)}' style='color:#5aa9ff;text-decoration:none'>"
-                f"[{fmt_ts(p['start'])}]</a> <b>{_esc(p['speaker'])} :</b> {_esc(p['text'])}</p>"
+                f"<p><a href='t:{self._starts[-1]}' style='color:{text_color};text-decoration:none'>"
+                f"<span style='color:#5aa9ff'>[{fmt_ts(p['start'])}]</span> <b>{_esc(p['speaker'])} :</b> "
+                f"{_esc(p['text'])}</a></p>"
             )
         self.transcript_view.setHtml("".join(html) or "<p><i>Pas encore de transcription.</i></p>")
+        self._current_block = -1
+        self.transcript_view.setExtraSelections([])
 
         speakers = self.store.speakers(meeting_id)
         voices = self.controller.voices.meeting(m["folder"])
@@ -320,6 +332,28 @@ class HistoryWindow(QWidget):
         if not self.slider.isSliderDown():
             self.slider.setValue(ms)
         self.pos_lbl.setText(fmt_ts(ms / 1000))
+        self._highlight(ms)
+
+    def _highlight(self, ms: int) -> None:
+        """Surligne dans la transcription la phrase en cours d'écoute."""
+        if not self._starts or self.player.playbackState() == self._stopped_state:
+            return
+        index = max(0, bisect_right(self._starts, ms) - 1)
+        if index == self._current_block:
+            return
+        self._current_block = index
+        block = self.transcript_view.document().findBlockByNumber(index)
+        if not block.isValid():
+            return
+        selection = QTextEdit.ExtraSelection()
+        selection.cursor = QTextCursor(block)
+        selection.cursor.select(QTextCursor.SelectionType.BlockUnderCursor)
+        selection.format.setBackground(QColor(90, 169, 255, 60))
+        selection.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+        self.transcript_view.setExtraSelections([selection])
+        if self.player.playbackState() == self._playing_state:
+            self.transcript_view.setTextCursor(QTextCursor(block))
+            self.transcript_view.ensureCursorVisible()
 
     def _seek_link(self, url: QUrl) -> None:
         text = url.toString()

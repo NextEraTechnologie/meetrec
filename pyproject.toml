@@ -18,6 +18,7 @@ dependencies = [
     "anthropic>=0.40",
     "httpx>=0.27",
     "python-docx>=1.1",
+    "tzdata>=2024.1",  # fuseaux horaires du calendrier (Windows n'en fournit pas à Python)
 ]
 
 [project.optional-dependencies]
@@ -25,7 +26,7 @@ dependencies = [
 gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pyinstaller>=6"]
 
 [tool.uv]
 package = false

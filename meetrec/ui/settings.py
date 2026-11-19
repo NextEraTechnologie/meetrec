@@ -3,10 +3,13 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox,
-    QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from ..config import SECRET_ANTHROPIC, SECRET_CLOUD_STT, SECRET_GMAIL, Settings, get_secret, set_secret
+from .. import __version__
+from ..config import (
+    SECRET_ANTHROPIC, SECRET_CALENDAR, SECRET_CLOUD_STT, SECRET_GMAIL, Settings, get_secret, set_secret,
+)
 from ..platform.hotkeys import parse_hotkey
 
 HOTKEYS = [
@@ -37,7 +40,7 @@ class SettingsDialog(QDialog):
     def __init__(self, settings: Settings, parent: QWidget | None = None):
         super().__init__(parent)
         self.settings = settings
-        self.setWindowTitle("Réglages — MeetRec")
+        self.setWindowTitle(f"Réglages — MeetRec {__version__}")
         self.setMinimumWidth(520)
         s = settings
 
@@ -128,6 +131,20 @@ class SettingsDialog(QDialog):
         form.addRow("URL Ollama", self.ollama_url)
         form.addRow("Modèle Ollama", self.ollama_model)
 
+        # Contexte de la réunion
+        self.correct = QCheckBox("Faire corriger les noms, sigles et chiffres de la transcription avant le compte rendu")
+        self.correct.setToolTip("Utilise les participants du calendrier et le texte lu sur les captures d'écran. "
+                                "Le texte d'origine est conservé ; seules des corrections proches du texte sont acceptées.")
+        self.correct.setChecked(s.correct_transcript)
+        self.calendar = _secret_edit(SECRET_CALENDAR)
+        self.calendar.setPlaceholderText("Lien iCal secret (Google Agenda, Outlook) ou fichier .ics")
+        self.calendar.setToolTip("Google Agenda : Paramètres → votre agenda → « Adresse secrète au format iCal ». "
+                                 "Outlook : agenda publié (.ics). Le lien est stocké dans le Gestionnaire d'identifiants.")
+        context_box = QGroupBox("Contexte de la réunion")
+        form = QFormLayout(context_box)
+        form.addRow("", self.correct)
+        form.addRow("Calendrier (participants, titre)", self.calendar)
+
         # Exports
         self.export_md = QCheckBox("Markdown (.md)")
         self.export_md.setChecked(s.export_md)
@@ -157,6 +174,9 @@ class SettingsDialog(QDialog):
         form.addRow("Adresse Gmail", self.email_address)
         form.addRow("Mot de passe d'application", self.email_password)
 
+        self.backup_btn = QPushButton("Sauvegarder l'historique, la base et les voix…")
+        self.backup_btn.clicked.connect(self._backup)
+
         self.error = QLabel("")
         self.error.setStyleSheet("color: #d9534f;")
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -165,9 +185,18 @@ class SettingsDialog(QDialog):
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
 
+        inner = QWidget()
+        inner_layout = QVBoxLayout(inner)
+        for box in (general, keys, stt, llm, context_box, exports, mail):
+            inner_layout.addWidget(box)
+        inner_layout.addWidget(self.backup_btn)
+        scroll = QScrollArea()  # la fenêtre dépasse la hauteur d'un petit écran
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setWidget(inner)
+        self.resize(max(560, inner.sizeHint().width() + 40), min(820, inner.sizeHint().height() + 120))
         layout = QVBoxLayout(self)
-        for box in (general, keys, stt, llm, exports, mail):
-            layout.addWidget(box)
+        layout.addWidget(scroll, 1)
         layout.addWidget(self.error)
         layout.addWidget(buttons)
 
@@ -175,6 +204,29 @@ class SettingsDialog(QDialog):
         path = QFileDialog.getExistingDirectory(self, "Dossier des réunions", self.data_dir.text())
         if path:
             self.data_dir.setText(path)
+
+    def _backup(self) -> None:
+        from pathlib import Path
+
+        from PySide6.QtWidgets import QMessageBox
+
+        from ..backup import create_backup, default_name
+        from ..config import CONFIG_FILE, VOICES_DB
+        from ..store.db import Store
+
+        data_dir = Path(self.data_dir.text().strip() or self.settings.data_dir)
+        path, _ = QFileDialog.getSaveFileName(self, "Sauvegarde", str(data_dir / default_name()), "Sauvegarde (*.zip)")
+        if not path:
+            return
+        audio = QMessageBox.question(
+            self, "Sauvegarde", "Inclure aussi les enregistrements audio ? (le fichier sera beaucoup plus gros)"
+        ) == QMessageBox.StandardButton.Yes
+        try:
+            counts = create_backup(Path(path), Store(data_dir / "meetrec.db"), VOICES_DB, CONFIG_FILE, audio)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Sauvegarde", f"Sauvegarde impossible : {exc}")
+            return
+        QMessageBox.information(self, "Sauvegarde", f"{counts['meetings']} réunion(s) sauvegardée(s) dans :\n{path}")
 
     def _save(self) -> None:
         for attr, label in HOTKEYS:
@@ -205,10 +257,12 @@ class SettingsDialog(QDialog):
         s.export_md = self.export_md.isChecked()
         s.export_docx = self.export_docx.isChecked()
         s.screen_keep_images = self.keep_screens.isChecked()
+        s.correct_transcript = self.correct.isChecked()
         s.email_enabled = self.email_enabled.isChecked()
         s.email_address = self.email_address.text().strip()
         s.save()
         set_secret(SECRET_GMAIL, self.email_password.text().strip())
+        set_secret(SECRET_CALENDAR, self.calendar.text().strip())
         set_secret(SECRET_CLOUD_STT, self.cloud_key.text().strip())
         set_secret(SECRET_ANTHROPIC, self.anthropic_key.text().strip())
         self.accept()

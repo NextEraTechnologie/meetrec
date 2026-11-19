@@ -53,6 +53,9 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as c:
             c.executescript(SCHEMA)
+            columns = {row["name"] for row in c.execute("PRAGMA table_info(segments)")}
+            if "text_raw" not in columns:  # texte reconnu avant correction (vide : jamais corrigé)
+                c.execute("ALTER TABLE segments ADD COLUMN text_raw TEXT NOT NULL DEFAULT ''")
 
     @contextmanager
     def _conn(self):
@@ -140,6 +143,14 @@ class Store:
     def set_translations(self, translations: dict[int, str]) -> None:
         with self._conn() as c:
             c.executemany("UPDATE segments SET text_fr = ? WHERE id = ?", [(fr, sid) for sid, fr in translations.items()])
+
+    def set_corrections(self, corrections: dict[int, str]) -> None:
+        """Remplace le texte de segments par sa version corrigée, en gardant le texte reconnu d'origine."""
+        with self._conn() as c:
+            c.executemany(
+                "UPDATE segments SET text_raw = CASE WHEN text_raw = '' THEN text ELSE text_raw END, text = ? WHERE id = ?",
+                [(text, sid) for sid, text in corrections.items()],
+            )
 
     def list_segments(self, meeting_id: int) -> list[sqlite3.Row]:
         with self._conn() as c:
