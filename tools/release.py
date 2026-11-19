@@ -78,7 +78,8 @@ def main() -> int:
     notes = args.notes or run(GIT, "log", "--pretty=- %s", f"{previous}..HEAD" if previous else "HEAD", capture=True)
 
     run(GIT, "add", "-A")
-    run(GIT, "commit", "-m", f"Version {version}")
+    if run(GIT, "status", "--porcelain", capture=True):  # rien à commiter si le numéro est déjà à jour
+        run(GIT, "commit", "-m", f"Version {version}", "-m", "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>")
     run(GIT, "tag", "-a", tag, "-m", f"MeetRec {version}")
     run(GIT, "push", "origin", "HEAD", "--tags")
 
