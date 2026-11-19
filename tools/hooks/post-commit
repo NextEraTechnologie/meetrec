@@ -1,0 +1,5 @@
+#!/bin/sh
+# Sauvegarde automatique : chaque commit est pouss? vers GitHub en arri?re-plan.
+# Silencieux et sans effet bloquant : hors connexion, le commit reste local et partira au suivant.
+(git push --quiet origin HEAD >/dev/null 2>&1 &)
+exit 0

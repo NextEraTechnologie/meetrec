@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
+from . import context
 from .audio.recorder import Recorder, recorded_duration
 from .config import VOICES_DB, Settings
 from .pipeline.merge import is_default_name
@@ -68,6 +69,7 @@ class Controller(QObject):
         else:
             self.message.emit("Enregistrement en cours")
         self.screens.begin_meeting(folder)
+        context.snapshot(folder)  # fenêtre de visio ouverte : titre de la réunion
         self.state_changed.emit(self.state)
         self.meeting_changed.emit(self.meeting_id)
 
@@ -112,6 +114,9 @@ class Controller(QObject):
         if self.screens.enabled:
             self.screens.capture()  # dernier état de l'écran
         self.screens.end_meeting()
+        meeting = self.store.get_meeting(meeting_id)
+        if meeting is not None:
+            context.snapshot(Path(meeting["folder"]))
         duration = self.recorder.stop()
         self.meeting_id = None
         self.store.update_meeting(meeting_id, duration=duration, status="recorded")

@@ -17,6 +17,7 @@ VOICES_DB = CONFIG_DIR / "voices.db"  # empreintes vocales : hors du dossier des
 SECRET_ANTHROPIC = "anthropic_api_key"
 SECRET_CLOUD_STT = "cloud_stt_api_key"
 SECRET_GMAIL = "gmail_app_password"
+SECRET_CALENDAR = "calendar_source"  # lien iCal secret ou chemin d'un fichier .ics
 
 
 def default_data_dir() -> str:
@@ -66,7 +67,9 @@ class Settings:
     export_md: bool = True
     export_docx: bool = True
 
-    screen_keep_images: bool = False    # garder les captures d'écran après lecture (sinon : supprimées, notes conservées)
+    correct_transcript: bool = True     # faire corriger noms, sigles et chiffres avant le compte rendu (si un contexte existe)
+
+    screen_keep_images: bool = False   # garder les captures d'écran après lecture (sinon : supprimées, notes conservées)
 
     email_enabled: bool = False        # envoyer le compte rendu par Gmail à soi-même, une fois la réunion traitée
     email_address: str = ""             # adresse Gmail : expéditeur et destinataire

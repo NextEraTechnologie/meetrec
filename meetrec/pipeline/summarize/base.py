@@ -59,7 +59,8 @@ def _prompt_budget(llm: LLM, system: str, default: int = 60000) -> int:
     return max(2000, limit - len(system) - 600)
 
 
-def _batches(rows: Sequence[dict], targets: list[int], speakers: dict[str, str], budget: int, context: int = 4):
+def _batches(rows: Sequence[dict], targets: list[int], speakers: dict[str, str], budget: int, context: int = 4,
+             max_targets: int = 80):
     """Découpe les passages à traduire en lots : (indices voulus, lignes) dont le texte tient dans `budget`.
 
     Chaque lot contient aussi les lignes voisines non étoilées, qui donnent le contexte de la phrase.
@@ -74,7 +75,7 @@ def _batches(rows: Sequence[dict], targets: list[int], speakers: dict[str, str],
         while end < len(targets):
             wanted = set(targets[start : end + 1])
             lo, hi = max(0, targets[start] - context), min(len(rows), targets[end] + context + 1)
-            if sum(len(line(i, wanted)) + 1 for i in range(lo, hi)) > budget or end - start >= 80:
+            if sum(len(line(i, wanted)) + 1 for i in range(lo, hi)) > budget or end - start >= max_targets:
                 break
             end += 1
         wanted = set(targets[start:end])
@@ -138,7 +139,8 @@ def split_text(text: str, budget: int) -> list[str]:
     return parts
 
 
-def summarize_meeting(llm: LLM, title: str, transcript: str, markers: Sequence[dict], screen_notes: str = "") -> str:
+def summarize_meeting(llm: LLM, title: str, transcript: str, markers: Sequence[dict], screen_notes: str = "",
+                      participants: Sequence[str] = ()) -> str:
     full_budget = _prompt_budget(llm, SUMMARY_SYSTEM)
     lines = [f"- [{fmt_ts(m['t'])}] {m['text'] or '(marqueur sans note)'}" for m in markers]
     # Le bloc des marqueurs ne peut pas dépasser le tiers de la place disponible : on garde les premiers
@@ -153,7 +155,12 @@ def summarize_meeting(llm: LLM, title: str, transcript: str, markers: Sequence[d
             size += len(x) + 1
         lines = kept + [f"(… {len(markers) - len(kept)} marqueurs suivants omis, faute de place)"]
     notes = "\n".join(lines) or "(aucun)"
-    header = f"Réunion : {title}\n\nNotes et marqueurs posés pendant la réunion :\n{notes}\n\n"
+    header = f"Réunion : {title}\n\n"
+    if participants:
+        header += ("Personnes invitées d'après le calendrier (présence non confirmée : ne les cite comme participants "
+                   "que si la transcription le montre ; sers-t'en pour l'orthographe des noms) : "
+                   + ", ".join(participants) + "\n\n")
+    header += f"Notes et marqueurs posés pendant la réunion :\n{notes}\n\n"
     if screen_notes.strip():
         shown = screen_notes.strip()
         if len(shown) > full_budget // 4:

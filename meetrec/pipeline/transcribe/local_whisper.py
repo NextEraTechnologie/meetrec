@@ -11,6 +11,7 @@ import gc
 import importlib.util
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +33,11 @@ def _add_cuda_dll_dirs() -> None:
     if _cuda_ready:
         return
     _cuda_ready = True
+    if getattr(sys, "frozen", False):  # version installée : les DLL CUDA sont livrées dans le dossier de l'application
+        for bin_dir in (Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "nvidia").glob("*/bin"):
+            os.add_dll_directory(str(bin_dir))
+            os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+        return
     for pkg in ("nvidia.cublas", "nvidia.cudnn", "nvidia.cuda_nvrtc"):
         try:
             spec = importlib.util.find_spec(pkg)
