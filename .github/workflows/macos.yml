@@ -23,7 +23,12 @@ jobs:
           python -m pip install uv
           uv sync --group dev --extra server
       - name: Tests
-        run: uv run pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: uv run pytest -v --tb=short -k 'not real_'
+      - name: Tests sur de vraies fenêtres macOS (Cocoa)
+        continue-on-error: true   # informatif : un plantage de Qt sans écran ne doit pas empêcher de construire le .dmg
+        run: uv run pytest -v --tb=short -k real_
       - name: Programme de capture du son (Swift)
         run: sh macos/audiotap/build.sh
       - name: Application et DMG
