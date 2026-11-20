@@ -1,0 +1,45 @@
+name: macOS
+
+on:
+  push:
+    branches: [macos]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # pour joindre le .dmg à la release d'une étiquette
+
+jobs:
+  build:
+    runs-on: macos-14   # Apple Silicon
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dépendances
+        run: |
+          python -m pip install uv
+          uv sync --group dev --extra server
+      - name: Tests
+        run: uv run pytest -q
+      - name: Programme de capture du son (Swift)
+        run: sh macos/audiotap/build.sh
+      - name: Application et DMG
+        env:
+          PYTHON: uv run python
+          MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: sh tools/build_macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeetRec-macos
+          path: build/*.dmg
+      - name: Joindre à la release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" build/*.dmg --clobber

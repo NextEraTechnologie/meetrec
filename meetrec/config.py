@@ -3,13 +3,21 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 from . import APP_NAME
 
-CONFIG_DIR = Path(os.environ.get("MEETREC_HOME") or os.environ.get("APPDATA") or str(Path.home())) / (
-    "" if os.environ.get("MEETREC_HOME") else APP_NAME)
+def _config_dir() -> Path:
+    if os.environ.get("MEETREC_HOME"):  # serveur, Docker
+        return Path(os.environ["MEETREC_HOME"])
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / APP_NAME
+    return Path(os.environ.get("APPDATA") or Path.home()) / APP_NAME
+
+
+CONFIG_DIR = _config_dir()
 CONFIG_FILE = CONFIG_DIR / "settings.json"
 MODELS_DIR = CONFIG_DIR / "models"
 VOICES_DB = CONFIG_DIR / "voices.db"  # empreintes vocales : hors du dossier des réunions (souvent synchronisé)

@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Signal
 
 from . import context
-from .audio.recorder import Recorder, recorded_duration
+from .audio.recorder import make_recorder, recorded_duration
 from .config import VOICES_DB, Settings
 from .pipeline.merge import is_default_name
 from .screen import ScreenWatcher
@@ -30,7 +30,7 @@ class Controller(QObject):
         self.settings = settings
         self.store = Store(Path(settings.data_dir) / "meetrec.db")
         self.voices = VoiceStore(VOICES_DB)
-        self.recorder = Recorder()
+        self.recorder = make_recorder()
         self.screens = ScreenWatcher(self.recorder.elapsed, lambda: self.recorder.state == "recording", self)
         self.screens.count_changed.connect(lambda n: self.screens_changed.emit(self.screens.enabled, n))
         self.meeting_id: int | None = None
@@ -65,7 +65,8 @@ class Controller(QObject):
         labels = {"mic": "micro", "sys": "son du PC"}
         missing = [label for name, label in labels.items() if name not in self.recorder.sources]
         if missing:
-            self.message.emit("Enregistrement sans " + " ni ".join(missing))
+            detail = getattr(self.recorder, "sys_error", "") if "son du PC" in missing else ""
+            self.message.emit("Enregistrement sans " + " ni ".join(missing) + (f" — {detail}" if detail else ""))
         else:
             self.message.emit("Enregistrement en cours")
         self.screens.begin_meeting(folder)

@@ -1,18 +1,23 @@
 [project]
 name = "meetrec"
 version = "0.3.0"
-description = "Widget flottant d'enregistrement et de transcription de réunions (Windows)"
+description = "Widget flottant d'enregistrement et de transcription de réunions (Windows et macOS)"
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "PySide6-Essentials>=6.7",
     "PySide6-Addons>=6.7",  # QtMultimedia : écoute de l'enregistrement dans l'historique
-    "PyAudioWPatch>=0.2.12.6",
+    "PyAudioWPatch>=0.2.12.6; sys_platform == 'win32'",
     "numpy>=1.26",
     "soxr>=0.5",
     "av>=12",
     "keyring>=25",
-    "pycaw>=20240210",
-    "comtypes>=1.4",
+    "pycaw>=20240210; sys_platform == 'win32'",
+    "comtypes>=1.4; sys_platform == 'win32'",
+    # macOS : micro, son système (programme associé), exclusion de capture, fenêtres, raccourcis
+    "sounddevice>=0.5; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
+    "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
+    "pynput>=1.7; sys_platform == 'darwin'",
     "faster-whisper>=1.1",
     "sherpa-onnx>=1.10",
     "anthropic>=0.40",
@@ -25,14 +30,17 @@ dependencies = [
 # Serveur web (VPS) et worker GPU : uv sync --extra server
 server = ["fastapi>=0.115", "uvicorn[standard]>=0.30", "python-multipart>=0.0.9"]
 # Bibliothèques CUDA pour Whisper sur GPU NVIDIA
-gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
+gpu = ["nvidia-cublas-cu12; sys_platform != 'darwin'", "nvidia-cudnn-cu12>=9,<10; sys_platform != 'darwin'"]  # pas de CUDA sur Mac
 
 [dependency-groups]
 dev = ["pytest>=8", "pyinstaller>=6"]
 
 [tool.uv]
 package = false
-required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

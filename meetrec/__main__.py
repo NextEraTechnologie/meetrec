@@ -44,7 +44,7 @@ class MeetRecApp:
         self.history = None
 
         self.hotkeys = HotkeyManager()
-        app.installNativeEventFilter(self.hotkeys)
+        self.hotkeys.install(app)
 
         self.icon_idle, self.icon_rec, self.icon_pause = make_icon("#9a9ca6"), make_icon("#ff5a5f"), make_icon("#f0ad4e")
         app.setWindowIcon(self.icon_idle)
