@@ -20,6 +20,7 @@ from ..audio import AUDIO_FILE
 from ..export import build_markdown, export_meeting
 from ..export.document import speaking_time_lines, transcript_rows
 from ..pipeline.merge import paragraphs, speaking_time
+from ..platform.desktop import open_path
 from ..pipeline.summarize.base import fmt_ts
 
 STATUS = {
@@ -384,7 +385,7 @@ class HistoryWindow(QWidget):
     def _open_folder(self) -> None:
         m = self.store.get_meeting(self.meeting_id) if self.meeting_id is not None else None
         if m is not None and Path(m["folder"]).exists():
-            os.startfile(m["folder"])  # noqa: S606
+            open_path(m["folder"])
 
     def _reprocess(self, summary_only: bool) -> None:
         if self.meeting_id is None:

@@ -92,13 +92,19 @@ def main() -> int:
         sys.exit("La branche main distante n'est pas à jour : relancez la publication.")
     run(GIT, "push", "origin", tag)
 
-    command = [GH, "release", "create", tag, "--title", f"MeetRec {version}", "--notes", notes or f"MeetRec {version}"]
+    assets = []
     if not args.no_build:
         print("Construction de l'installateur (plusieurs minutes)…")
         run("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / "build_installer.ps1"))
-        installer = ROOT / "build" / "installer" / f"MeetRec-Setup-{version}.exe"
-        command.append(str(installer))
-    run(*command)
+        assets.append(str(ROOT / "build" / "installer" / f"MeetRec-Setup-{version}.exe"))
+    # L'intégration continue macOS (déclenchée par l'étiquette) peut avoir créé la release avant nous pour y joindre le .dmg
+    exists = subprocess.run((GH, "release", "view", tag), cwd=ROOT, capture_output=True).returncode == 0
+    if exists:
+        run(GH, "release", "edit", tag, "--title", f"MeetRec {version}", "--notes", notes or f"MeetRec {version}")
+        if assets:
+            run(GH, "release", "upload", tag, *assets, "--clobber")
+    else:
+        run(GH, "release", "create", tag, "--title", f"MeetRec {version}", "--notes", notes or f"MeetRec {version}", *assets)
     print(f"Version {version} publiée : {run(GH, 'release', 'view', tag, '--json', 'url', '-q', '.url', capture=True)}")
     return 0
 
