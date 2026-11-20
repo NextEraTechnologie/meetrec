@@ -101,12 +101,14 @@ def fake_sounddevice(monkeypatch):
     return module
 
 
-def tap_script(tmp_path: Path, seconds: float = 1.0) -> list[str]:
+def tap_script(tmp_path: Path, seconds: float = 3.0) -> list[str]:
     script = tmp_path / "faux_tap.py"
     script.write_text(
         "import sys, time\n"
-        f"sys.stdout.buffer.write((b'\\x10\\x10') * int({seconds} * {RATE}))\n"
-        "sys.stdout.buffer.flush()\n"
+        f"for _ in range(int({seconds} * 10)):\n"   # un bloc de 0,1 s toutes les 0,1 s, comme le vrai programme
+        f"    sys.stdout.buffer.write((b'\\x10\\x10') * {RATE // 10})\n"
+        "    sys.stdout.buffer.flush()\n"
+        "    time.sleep(0.1)\n"
         "time.sleep(60)\n", encoding="utf-8")
     return [sys.executable, str(script)]
 
@@ -130,19 +132,19 @@ def test_mac_recorder_writes_mic_and_system_tracks(fake_sounddevice, monkeypatch
     mic, sysb = (folder / MIC_PCM).stat().st_size // 2, (folder / SYS_PCM).stat().st_size // 2
     assert abs(mic - total) <= RATE // 10 and abs(sysb - total) <= RATE // 10  # deux pistes de même durée
     audio = np.frombuffer((folder / SYS_PCM).read_bytes(), dtype="<i2")
-    assert (np.abs(audio[: RATE // 2].astype(int) - 0x1010) <= 2).mean() > 0.9  # le son du programme de capture est dans la piste « PC »
+    assert (np.abs(audio.astype(int) - 0x1010) <= 2).sum() > RATE // 2  # le son du programme de capture est dans la piste « PC »
 
 
 def test_mac_recorder_mutes_the_mic_but_keeps_system_sound(fake_sounddevice, monkeypatch, tmp_path):
     from meetrec.audio import recorder_mac
 
-    monkeypatch.setattr(recorder_mac, "tap_command", lambda: tap_script(tmp_path, 0.5))
+    monkeypatch.setattr(recorder_mac, "tap_command", lambda: tap_script(tmp_path, 3.0))
     monkeypatch.setattr(recorder_mac, "screen_recording_allowed", lambda: True)
     rec = recorder_mac.MacRecorder()
     rec.start(tmp_path / "m", "")
     rec.mic_muted = True
     FakeInputStream.instances[0].callback(np.full((4800, 1), 9000, dtype=np.int16), 4800, None, None)
-    time.sleep(0.8)
+    time.sleep(1.5)
     rec.stop()
     mic = np.frombuffer((tmp_path / "m" / MIC_PCM).read_bytes(), dtype="<i2")
     assert not mic.any()  # micro coupé : que du silence
