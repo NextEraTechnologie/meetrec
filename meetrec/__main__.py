@@ -12,6 +12,7 @@ from .app import Controller
 from .config import CONFIG_DIR, Settings
 from .platform.capture_exclusion import CaptureExclusionFilter
 from .platform.hotkeys import HotkeyManager
+from .platform.share_detect import ShareWatcher
 from .ui.settings import SettingsDialog
 from .ui.widget import FloatingWidget
 
@@ -74,6 +75,13 @@ class MeetRecApp:
         self.widget.open_settings.connect(self.show_settings)
         self.controller.state_changed.connect(self._on_state)
 
+        # Partage d'écran en cours : les fenêtres de MeetRec disparaissent le temps du partage
+        self._hidden_for_share: list = []
+        self.share = ShareWatcher(parent=app)
+        self.share.sharing_changed.connect(self._on_sharing)
+        if self.settings.hide_when_sharing:
+            self.share.start()
+
         self.register_hotkeys()
         self.widget.show()
         recovered = self.controller.recover_interrupted()
@@ -94,6 +102,18 @@ class MeetRecApp:
                 failed.append(text)
         if failed:
             self.controller.message.emit("Raccourci indisponible : " + ", ".join(failed))
+
+    def _on_sharing(self, sharing: bool) -> None:
+        if sharing:
+            self._hidden_for_share = [w for w in self.app.topLevelWidgets() if w.isWindow() and w.isVisible()]
+            for w in self._hidden_for_share:
+                w.hide()
+            self.tray.setToolTip(f"{APP_NAME} — masqué pendant le partage d'écran")
+        else:
+            for w in self._hidden_for_share:
+                w.show()
+            self._hidden_for_share = []
+            self.tray.setToolTip(APP_NAME)
 
     def _on_state(self, state: str) -> None:
         icon = {"recording": self.icon_rec, "paused": self.icon_pause}.get(state, self.icon_idle)
@@ -118,6 +138,13 @@ class MeetRecApp:
         dialog = SettingsDialog(self.settings)
         if dialog.exec():
             self.exclusion.set_enabled(self.settings.hide_from_capture)
+            if self.settings.hide_when_sharing:
+                self.share.start()
+            else:
+                self.share.stop()
+                if self.share.sharing:
+                    self._on_sharing(False)
+                    self.share.sharing = False
             self.register_hotkeys()
             if getattr(dialog, "data_dir_changed", False):
                 QMessageBox.information(

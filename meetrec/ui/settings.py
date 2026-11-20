@@ -63,11 +63,17 @@ class SettingsDialog(QDialog):
         self.mic.setCurrentIndex(max(0, self.mic.findData(s.mic_device)))
         self.hide_capture = QCheckBox("Invisible dans les partages et captures d'écran")
         self.hide_capture.setChecked(s.hide_from_capture)
+        self.hide_sharing = QCheckBox("Me masquer entièrement pendant un partage d'écran (Zoom, Teams, Meet…)")
+        self.hide_sharing.setToolTip("Certains modes de partage signalent une fenêtre posée par-dessus le contenu partagé, "
+                                     "même exclue de la capture. L'enregistrement continue ; l'icône de la zone de "
+                                     "notification et les raccourcis restent actifs.")
+        self.hide_sharing.setChecked(s.hide_when_sharing)
         general = QGroupBox("Général")
         form = QFormLayout(general)
         form.addRow("Dossier des réunions", dir_row)
         form.addRow("Micro", self.mic)
         form.addRow("", self.hide_capture)
+        form.addRow("", self.hide_sharing)
 
         # Raccourcis
         self.hotkeys: dict[str, QLineEdit] = {}
@@ -239,6 +245,7 @@ class SettingsDialog(QDialog):
         s.data_dir = self.data_dir.text().strip() or s.data_dir
         s.mic_device = self.mic.currentData()
         s.hide_from_capture = self.hide_capture.isChecked()
+        s.hide_when_sharing = self.hide_sharing.isChecked()
         for attr, _ in HOTKEYS:
             setattr(s, attr, self.hotkeys[attr].text().strip())
         s.stt_engine = self.stt_engine.currentData()

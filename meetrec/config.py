@@ -32,6 +32,7 @@ class Settings:
     data_dir: str = ""
     mic_device: str = ""  # vide = micro par défaut de Windows
     hide_from_capture: bool = True
+    hide_when_sharing: bool = True      # masquer toutes les fenêtres de MeetRec tant qu'un partage d'écran est en cours
 
     hotkey_toggle: str = "Ctrl+Alt+R"   # démarrer / arrêter
     hotkey_pause: str = "Ctrl+Alt+P"    # pause / reprise

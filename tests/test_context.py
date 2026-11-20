@@ -156,6 +156,61 @@ def test_context_title_falls_back_to_single_visio_window():
     assert context.context_title({"windows": ["A | Microsoft Teams", "B | Microsoft Teams"]}) == ""
 
 
+def test_summarize_corrects_with_calendar_context_then_summarizes(monkeypatch, tmp_path: Path):
+    from meetrec import config
+    from meetrec.config import Settings
+    from meetrec.pipeline import job
+    from meetrec.pipeline import summarize as summarize_pkg
+
+    ics = tmp_path / "agenda.ics"
+    ics.write_text(ICS, encoding="utf-8")
+    monkeypatch.setattr(config, "get_secret", lambda name: str(ics) if name == config.SECRET_CALENDAR else "")
+
+    class Fake(ScriptedLLM):
+        def complete(self, system, user):
+            self.prompts.append((system, user))
+            if "corriges la transcription" in system:
+                return "0\tOn valide le budget avec Jean Dupont demain matin."
+            return "## Résumé\nok"
+
+    llm = Fake("")
+    monkeypatch.setattr(summarize_pkg, "make_llm", lambda settings: llm)
+    store = Store(tmp_path / "m.db")
+    folder = tmp_path / "reunion"
+    folder.mkdir()
+    mid = store.create_meeting("Réunion du 17/11/2026 à 10:05", "2026-11-17T10:05:00+01:00", str(folder))
+    store.replace_transcript(
+        mid, [dict(start=0, end=3, speaker="mic:0", text="On valide le budget avec Jean Dupond demain matin.", lang="fr")],
+        {"mic:0": "Moi"})
+    steps = []
+    warning = job.summarize(mid, Settings(email_address="moi@ex.com"), store, steps.append)
+    assert warning == ""
+    meeting = store.get_meeting(mid)
+    assert meeting["title"] == "Comité budget"  # titre par défaut remplacé par celui du calendrier
+    assert store.list_segments(mid)[0]["text"] == "On valide le budget avec Jean Dupont demain matin."
+    assert "Correction de la transcription…" in steps
+    summary_system, summary_user = llm.prompts[-1]
+    assert "Jean Dupont" in summary_user and "Alice Martin" in summary_user
+    assert "Jean Dupont" in summary_user and "Dupond" not in summary_user  # le résumé part de la version corrigée
+
+
+def test_summarize_skips_correction_without_context(monkeypatch, tmp_path: Path):
+    from meetrec import config
+    from meetrec.config import Settings
+    from meetrec.pipeline import job
+    from meetrec.pipeline import summarize as summarize_pkg
+
+    monkeypatch.setattr(config, "get_secret", lambda name: "")
+    llm = ScriptedLLM("## Résumé\nok")
+    monkeypatch.setattr(summarize_pkg, "make_llm", lambda settings: llm)
+    store = Store(tmp_path / "m.db")
+    mid = store.create_meeting("Réunion", "2026-11-17T10:05:00", str(tmp_path))
+    store.replace_transcript(
+        mid, [dict(start=0, end=3, speaker="mic:0", text="On valide le budget demain matin.", lang="fr")], {"mic:0": "Moi"})
+    job.summarize(mid, Settings(), store, lambda _m: None)
+    assert len(llm.prompts) == 1  # seulement le compte rendu : sans contexte, pas de passe de correction
+
+
 # --- sauvegarde ---
 def test_backup_and_restore_roundtrip(tmp_path: Path):
     store = Store(tmp_path / "data" / "meetrec.db")
@@ -211,3 +266,14 @@ def test_hermes_sends_long_prompt_through_a_file(monkeypatch, tmp_path: Path):
     assert all(len(arg) < 1000 for arg in seen["command"])
     assert "a" * 90000 in seen["content"]
     assert "-z" not in seen["command"]
+
+
+# --- partage d'écran ---
+def test_sharing_detection_from_control_windows():
+    from meetrec.platform.share_detect import sharing_in
+
+    assert not sharing_in([("Notepad", "Sans titre"), ("Chrome_WidgetWin_1", "Board - Jira"), ("ZPPTMainFrmWndClassEx", "Zoom Meeting")])
+    assert sharing_in([("ZPFloatToolbarClass", "")])
+    assert sharing_in([("Chrome_WidgetWin_1", "meet.google.com is sharing your screen")])
+    assert sharing_in([("TeamsWnd", "Barre de contrôle du partage")])
+    assert sharing_in([("X", "Vous partagez votre écran")])

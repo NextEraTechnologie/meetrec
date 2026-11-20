@@ -100,3 +100,18 @@ uv run pytest
 - `tools/probe_languages.py`, `tools/probe_mixed.py`, `tools/transcribe_folder.py` : diagnostics du choix de
   langue par passage et des phrases mÃªlant plusieurs langues.
 - `tools/e2e_synthetic.py` : pipeline complet sur une rÃ©union fabriquÃ©e par synthÃ¨se vocale.
+
+## Installation, versions et sauvegardes
+
+- **Installateur :** `powershell -File tools/build_installer.ps1` produit `build/installer/MeetRec-Setup-<version>.exe`
+  (PyInstaller + Inno Setup, sans droits administrateur, bibliothèques CUDA incluses). Il n'efface jamais les
+  réunions, la base ni les voix mémorisées.
+- **Versions :** `python -m tools.release patch|minor|major` lance les tests, numérote (`meetrec/__init__.py`,
+  `pyproject.toml`), commite, pose l'étiquette `vX.Y.Z`, pousse, construit l'installateur et crée la release GitHub.
+- **Sauvegarde du code :** `powershell -File tools/install_auto_backup.ps1` pousse chaque commit tout seul et, chaque
+  jour à 18 h, l'état du dossier sur la branche `sauvegarde-auto` (sans toucher à `main`).
+- **Sauvegarde des données :** Réglages ? « Sauvegarder l'historique, la base et les voix… » crée un zip (base, voix,
+  réglages, un Markdown par réunion, audio en option). Restauration, MeetRec fermé :
+  `python -m tools.restore_backup sauvegarde.zip`.
+- **Calendrier :** Réglages ? Contexte de la réunion. Le lien iCal secret (Google Agenda, Outlook) donne titre et
+  participants ; ils guident la correction des noms et le compte rendu. La fenêtre de visio ouverte donne un titre à défaut.
