@@ -12,19 +12,28 @@ import pytest
 
 from meetrec.audio import MIC_PCM, RATE, SYS_PCM
 from meetrec.platform import windows_list
-from meetrec.platform.hotkey_parse import parse_hotkey, to_pynput
+from meetrec.platform.hotkey_parse import parse_hotkey, to_mac
 from meetrec.platform.share_detect import sharing_in
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("Ctrl+Alt+R", "<ctrl>+<alt>+r"),
-    ("Control+Option+m", "<ctrl>+<alt>+m"),
-    ("Cmd+Shift+Space", "<shift>+<cmd>+<space>"),
-    ("Ctrl+F5", "<ctrl>+<f5>"),
-    ("Ctrl+Alt+9", "<ctrl>+<alt>+9"),
+    ("Ctrl+Alt+R", (0x1000 | 0x800, 15)),          # contrôle + option, touche R
+    ("Control+Option+m", (0x1000 | 0x800, 46)),
+    ("Cmd+Shift+Space", (0x100 | 0x200, 49)),
+    ("Ctrl+F5", (0x1000, 96)),
+    ("Ctrl+Alt+9", (0x1000 | 0x800, 25)),
 ])
-def test_hotkeys_convert_to_pynput(text, expected):
-    assert to_pynput(*parse_hotkey(text)) == expected
+def test_hotkeys_convert_to_carbon_codes(text, expected):
+    assert to_mac(*parse_hotkey(text)) == expected
+
+
+def test_every_letter_and_digit_has_a_mac_key_code():
+    codes = []
+    for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789":
+        mac = to_mac(*parse_hotkey(f"Ctrl+{ch}"))
+        assert mac is not None, ch
+        codes.append(mac[1])
+    assert len(set(codes)) == 36  # aucune touche en double
 
 
 def test_invalid_hotkeys_stay_invalid():
@@ -234,5 +243,9 @@ def test_real_window_list_and_hotkeys_do_not_crash_on_macos():
 
     assert isinstance(windows_list.visible_windows(), list)
     manager = HotkeyManager()
-    manager.register("Ctrl+Alt+Shift+F9", lambda: None)  # False sans l'autorisation « Accessibilité » : sans conséquence ici
+    assert manager.register("Ctrl+Alt+Shift+F9", lambda: None)  # Carbon : aucune autorisation nécessaire
+    assert not manager.register("Ctrl+Alt+Shift+F9", lambda: None)  # déjà réservé
+    assert not manager.register("Ctrl+Alt+Truc", lambda: None)
+    manager.unregister_all()
+    assert manager.register("Ctrl+Alt+Shift+F9", lambda: None)  # libéré par unregister_all
     manager.unregister_all()

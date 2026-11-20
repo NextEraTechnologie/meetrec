@@ -13,13 +13,14 @@ macOS 13 ou plus) ou par l'intégration continue GitHub (`.github/workflows/maco
    `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` du dépôt, la CI signe et notarise toute seule.
 3. L'application n'a pas d'icône dans le Dock : le widget flottant et l'icône de la barre des menus suffisent.
 
+Les raccourcis clavier globaux (Ctrl+Option+R…) n'exigent aucune autorisation.
+
 ## Autorisations à accorder (Réglages Système → Confidentialité et sécurité)
 
 | Autorisation | Pourquoi | Sans elle |
 |---|---|---|
 | Microphone | enregistrer votre voix | pas de piste « micro » |
 | Enregistrement de l'écran et du son système | capter le son de Teams, Zoom, Meet ; captures d'écran facultatives | pas de piste « son du PC » (le widget l'indique) |
-| Accessibilité | raccourcis clavier globaux (Ctrl+Option+R…) | raccourcis indisponibles, le widget fonctionne |
 
 ## Ce qui diffère de Windows
 

@@ -10,7 +10,7 @@ version = re.search(r'__version__ = "([^"]+)"', (root / "meetrec" / "__init__.py
 
 datas, binaries, hiddenimports = [], [], []
 for package in ("faster_whisper", "ctranslate2", "sherpa_onnx", "onnxruntime", "av", "docx", "tzdata", "tokenizers",
-                "keyring", "sounddevice", "pynput"):
+                "keyring", "sounddevice"):
     try:
         d, b, h = collect_all(package)
     except Exception:  # paquet absent de cet environnement
@@ -18,7 +18,7 @@ for package in ("faster_whisper", "ctranslate2", "sherpa_onnx", "onnxruntime", "
     datas += d
     binaries += b
     hiddenimports += h
-hiddenimports += collect_submodules("keyring.backends") + collect_submodules("pynput") + collect_submodules("meetrec")
+hiddenimports += collect_submodules("keyring.backends") + collect_submodules("meetrec")
 hiddenimports += ["objc", "AppKit", "Foundation", "Quartz", "CoreFoundation"]
 
 # Programme de capture du son système (Swift), compilé avant : macos/audiotap/build.sh

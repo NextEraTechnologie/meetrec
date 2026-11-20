@@ -13,11 +13,10 @@ dependencies = [
     "keyring>=25",
     "pycaw>=20240210; sys_platform == 'win32'",
     "comtypes>=1.4; sys_platform == 'win32'",
-    # macOS : micro, son système (programme associé), exclusion de capture, fenêtres, raccourcis
+    # macOS : micro, son système (programme associé), exclusion de capture, fenêtres
     "sounddevice>=0.5; sys_platform == 'darwin'",
     "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
     "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
-    "pynput>=1.7; sys_platform == 'darwin'",
     "faster-whisper>=1.1",
     "sherpa-onnx>=1.10",
     "anthropic>=0.40",
