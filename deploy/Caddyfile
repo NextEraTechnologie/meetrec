@@ -1,0 +1,9 @@
+# HTTPS automatique devant le serveur (Let's Encrypt) : DOMAIN = votre nom de domaine, point? sur le VPS.
+{$DOMAIN} {
+	request_body {
+		max_size 2GB
+	}
+	reverse_proxy meetrec:8000 {
+		flush_interval -1
+	}
+}

@@ -115,3 +115,7 @@ uv run pytest
   `python -m tools.restore_backup sauvegarde.zip`.
 - **Calendrier :** Réglages ? Contexte de la réunion. Le lien iCal secret (Google Agenda, Outlook) donne titre et
   participants ; ils guident la correction des noms et le compte rendu. La fenêtre de visio ouverte donne un titre à défaut.
+
+## Serveur, web et téléphone
+
+Voir [docs/serveur.md](docs/serveur.md) : serveur Docker, application web installable, GPU à la demande, fournisseurs de LLM, widget en mode serveur.

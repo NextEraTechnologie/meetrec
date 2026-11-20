@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,15 +82,29 @@ def main() -> int:
     if run(GIT, "status", "--porcelain", capture=True):  # rien à commiter si le numéro est déjà à jour
         run(GIT, "commit", "-m", f"Version {version}", "-m", "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>")
     run(GIT, "tag", "-a", tag, "-m", f"MeetRec {version}")
-    run(GIT, "push", "origin", "HEAD", "--tags")
+    # Le hook post-commit pousse déjà HEAD en arrière-plan : on le laisse finir, puis on vérifie plutôt que de se
+    # battre pour le verrou de la branche distante
+    time.sleep(6)
+    subprocess.run((GIT, "push", "origin", "HEAD"), cwd=ROOT, capture_output=True)
+    head = run(GIT, "rev-parse", "HEAD", capture=True)
+    remote = run(GIT, "ls-remote", "origin", "refs/heads/main", capture=True).split("\t")[0]
+    if head != remote:
+        sys.exit("La branche main distante n'est pas à jour : relancez la publication.")
+    run(GIT, "push", "origin", tag)
 
-    command = [GH, "release", "create", tag, "--title", f"MeetRec {version}", "--notes", notes or f"MeetRec {version}"]
+    assets = []
     if not args.no_build:
         print("Construction de l'installateur (plusieurs minutes)…")
         run("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools" / "build_installer.ps1"))
-        installer = ROOT / "build" / "installer" / f"MeetRec-Setup-{version}.exe"
-        command.append(str(installer))
-    run(*command)
+        assets.append(str(ROOT / "build" / "installer" / f"MeetRec-Setup-{version}.exe"))
+    # L'intégration continue macOS (déclenchée par l'étiquette) peut avoir créé la release avant nous pour y joindre le .dmg
+    exists = subprocess.run((GH, "release", "view", tag), cwd=ROOT, capture_output=True).returncode == 0
+    if exists:
+        run(GH, "release", "edit", tag, "--title", f"MeetRec {version}", "--notes", notes or f"MeetRec {version}")
+        if assets:
+            run(GH, "release", "upload", tag, *assets, "--clobber")
+    else:
+        run(GH, "release", "create", tag, "--title", f"MeetRec {version}", "--notes", notes or f"MeetRec {version}", *assets)
     print(f"Version {version} publiée : {run(GH, 'release', 'view', tag, '--json', 'url', '-q', '.url', capture=True)}")
     return 0
 

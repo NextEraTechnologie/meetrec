@@ -1,4 +1,4 @@
-﻿# Sauvegarde automatique du dossier de travail sur GitHub, sans toucher à la branche en cours :
+# Sauvegarde automatique du dossier de travail sur GitHub, sans toucher à la branche en cours :
 # l'état exact des fichiers (y compris ceux pas encore commités) est enregistré sur la branche « sauvegarde-auto ».
 # Planifiée chaque jour par tools/install_auto_backup.ps1 ; sans changement depuis la dernière fois, ne fait rien.
 $ErrorActionPreference = "Stop"

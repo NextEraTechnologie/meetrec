@@ -1,4 +1,4 @@
-﻿"""Point d'entrée de la version installée (PyInstaller) : lance MeetRec comme `python -m meetrec`.
+"""Point d'entrée de la version installée (PyInstaller) : lance MeetRec comme `python -m meetrec`.
 
 `MeetRec.exe --selftest <fichier>` vérifie que les bibliothèques embarquées se chargent (Whisper, voix, GPU…).
 """

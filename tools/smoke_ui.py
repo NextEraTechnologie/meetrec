@@ -35,7 +35,7 @@ widget = FloatingWidget(controller)
 widget.place(-1, -1)
 widget.show()
 hotkeys = HotkeyManager()
-app.installNativeEventFilter(hotkeys)
+hotkeys.install(app)
 results = {}
 messages = []
 controller.message.connect(messages.append)

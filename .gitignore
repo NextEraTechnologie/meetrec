@@ -6,3 +6,5 @@ __pycache__/
 build/
 dist/
 installer/meetrec.ico
+
+.worktrees/

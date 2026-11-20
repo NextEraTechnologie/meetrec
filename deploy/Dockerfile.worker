@@ -1,0 +1,16 @@
+# Worker GPU MeetRec : transcription (Whisper + mod?le darija) et s?paration des voix.
+# Image pr?vue pour un GPU NVIDIA (pilote 535+ sur l'h?te, nvidia-container-toolkit).
+FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+ENV PYTHONUNBUFFERED=1 UV_LINK_MODE=copy \
+    MEETREC_HOME=/data/config MEETREC_DATA_DIR=/data/reunions HF_HOME=/data/hf \
+    PATH="/opt/venv/bin:$PATH"
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+WORKDIR /app
+COPY deploy/requirements-server.txt .
+RUN uv venv --python 3.12 /opt/venv && uv pip install --python /opt/venv/bin/python -r requirements-server.txt
+COPY meetrec ./meetrec
+EXPOSE 8100
+VOLUME /data
+HEALTHCHECK --interval=30s --timeout=5s CMD curl -fs http://localhost:8100/health || exit 1
+CMD ["python", "-m", "meetrec.server", "--worker"]

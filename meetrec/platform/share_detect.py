@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from .windows_list import visible_windows
+
 # Classes de fenêtre propres à ces logiciels, ouvertes seulement pendant un partage
 SHARE_CLASSES = ("ZPFloatToolbarClass", "ZPShareBorderWndClass")
 
@@ -22,11 +24,12 @@ SHARE_TITLES = (
     "sharing control bar", "barre de contrôle du partage", "barre de contrôle de partage",
     "stop sharing", "arrêter le partage", "stop presenting", "arrêter la présentation",
     "stop share", "arrêter le partage d'écran",
+    "zoom share toolbar", "zoom share statusbar",  # macOS : barres de partage de Zoom
 )
 
 
 def sharing_in(windows: list[tuple[str, str]]) -> bool:
-    """windows : (classe, titre) des fenêtres visibles."""
+    """windows : (classe, titre) des fenêtres visibles (macOS : (application, titre))."""
     for cls, title in windows:
         if cls in SHARE_CLASSES:
             return True
@@ -34,26 +37,6 @@ def sharing_in(windows: list[tuple[str, str]]) -> bool:
         if low and any(fragment in low for fragment in SHARE_TITLES):
             return True
     return False
-
-
-def visible_windows() -> list[tuple[str, str]]:
-    import ctypes
-    from ctypes import wintypes
-
-    user32 = ctypes.windll.user32
-    found: list[tuple[str, str]] = []
-
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    def visit(hwnd, _lparam):
-        if user32.IsWindowVisible(hwnd):
-            cls, title = ctypes.create_unicode_buffer(128), ctypes.create_unicode_buffer(256)
-            user32.GetClassNameW(hwnd, cls, 128)
-            user32.GetWindowTextW(hwnd, title, 256)
-            found.append((cls.value, title.value))
-        return True
-
-    user32.EnumWindows(visit, 0)
-    return found
 
 
 class ShareWatcher(QObject):

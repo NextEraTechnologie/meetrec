@@ -1,4 +1,4 @@
-﻿"""Contexte d'une réunion : titre de la visio (fenêtre ouverte) et participants (calendrier iCalendar).
+"""Contexte d'une réunion : titre de la visio (fenêtre ouverte) et participants (calendrier iCalendar).
 
 - Au démarrage et à l'arrêt de l'enregistrement, les titres des fenêtres de visio (Teams, Zoom, Meet, Webex…)
   sont notés dans <réunion>/contexte.json.
@@ -26,24 +26,9 @@ GENERIC_TITLES = {"chat", "calendrier", "calendar", "activité", "activity", "é
 
 
 def open_window_titles() -> list[str]:
-    import ctypes
-    from ctypes import wintypes
+    from .platform.windows_list import window_titles
 
-    user32 = ctypes.windll.user32
-    titles: list[str] = []
-
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    def visit(hwnd, _lparam):
-        if user32.IsWindowVisible(hwnd):
-            length = user32.GetWindowTextLengthW(hwnd)
-            if length:
-                buffer = ctypes.create_unicode_buffer(length + 1)
-                user32.GetWindowTextW(hwnd, buffer, length + 1)
-                titles.append(buffer.value)
-        return True
-
-    user32.EnumWindows(visit, 0)
-    return titles
+    return window_titles()
 
 
 def visio_title(window: str) -> str:

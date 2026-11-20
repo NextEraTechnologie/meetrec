@@ -79,6 +79,7 @@ class FloatingWidget(QWidget):
         self.controller = controller
         self._drag: QPoint | None = None
         self._pending_marker: int | None = None
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)  # macOS : ne disparaît pas quand une autre application passe devant
         self.setObjectName("root")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(STYLE)

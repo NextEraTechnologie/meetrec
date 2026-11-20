@@ -19,7 +19,8 @@ from .base import LLMError
 
 def find_hermes(configured: str = "") -> str:
     candidates = [configured, shutil.which("hermes") or "",
-                  str(Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "bin" / "hermes.exe")]
+                  str(Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "bin" / "hermes.exe"),
+                  str(Path.home() / ".local" / "bin" / "hermes"), "/opt/homebrew/bin/hermes", "/usr/local/bin/hermes"]  # une appli macOS n'hérite pas du PATH du terminal
     for path in candidates:
         if path and Path(path).is_file():
             return path

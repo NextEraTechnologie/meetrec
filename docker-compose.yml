@@ -1,0 +1,56 @@
+# MeetRec sur un VPS : docker compose up -d
+#   .env ? c?t? de ce fichier :  DOMAIN=meetrec.mondomaine.fr   MEETREC_TOKEN=<long jeton secret>
+#   Facultatif :  docker compose --profile gpu up -d     (worker GPU sur la m?me machine)
+#                 docker compose --profile llm up -d     (mod?le de langage local Ollama sur la m?me machine)
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: [DOMAIN]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [meetrec]
+
+  meetrec:
+    build: { context: ., dockerfile: deploy/Dockerfile.server }
+    restart: unless-stopped
+    environment:
+      MEETREC_TOKEN: ${MEETREC_TOKEN:?d?finissez MEETREC_TOKEN dans .env}
+    volumes:
+      - meetrec_data:/data
+    expose: ["8000"]
+
+  worker:
+    profiles: [gpu]
+    build: { context: ., dockerfile: deploy/Dockerfile.worker }
+    restart: unless-stopped
+    environment:
+      MEETREC_WORKER_TOKEN: ${MEETREC_WORKER_TOKEN:?d?finissez MEETREC_WORKER_TOKEN dans .env}
+      MEETREC_THREADS: ${MEETREC_THREADS:-8}
+    volumes:
+      - worker_data:/data
+    expose: ["8100"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+  ollama:
+    profiles: [llm]
+    image: ollama/ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    expose: ["11434"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+volumes:
+  caddy_data:
+  meetrec_data:
+  worker_data:
+  ollama_data:

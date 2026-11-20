@@ -1,4 +1,4 @@
-"""Enregistrement simultané du micro et du son du PC (WASAPI loopback) en deux pistes.
+"""Enregistrement simultané du micro et du son du PC en deux pistes (Windows : WASAPI loopback ; macOS : voir recorder_mac).
 
 Chaque piste est écrite au fil de l'eau en PCM brut 16 kHz mono (sans en-tête,
 donc lisible même après un plantage). Les deux pistes partagent la même
@@ -8,12 +8,12 @@ donc comblés par du silence pour garder les pistes synchrones.
 from __future__ import annotations
 
 import queue
+import sys
 import threading
 import time
 from pathlib import Path
 
 import numpy as np
-import pyaudiowpatch as pyaudio
 import soxr
 
 from . import MIC_PCM, RATE, SYS_PCM
@@ -26,6 +26,12 @@ class RecorderError(RuntimeError):
 
 
 def list_microphones() -> list[str]:
+    if sys.platform == "darwin":
+        from .recorder_mac import list_microphones as mac_microphones
+
+        return mac_microphones()
+    import pyaudiowpatch as pyaudio
+
     pa = pyaudio.PyAudio()
     try:
         wasapi = pa.get_host_api_info_by_type(pyaudio.paWASAPI)["index"]
@@ -186,6 +192,8 @@ class Recorder:
 
     # --- flux audio ---
     def _open_streams(self) -> None:
+        import pyaudiowpatch as pyaudio
+
         self._pa = pa = pyaudio.PyAudio()
         self.sources = {}
         wasapi = pa.get_host_api_info_by_type(pyaudio.paWASAPI)
@@ -223,20 +231,13 @@ class Recorder:
             raise RecorderError("Aucun périphérique audio utilisable (ni micro ni sortie audio).")
 
     def _open(self, name: str, dev: dict):
+        import pyaudiowpatch as pyaudio
+
         rate = int(dev["defaultSampleRate"])
         channels = max(1, int(dev["maxInputChannels"]))
 
         def callback(in_data, frame_count, time_info, status):
-            samples = np.frombuffer(in_data, dtype=np.int16)
-            if name == "mic" and self.mic_muted:
-                # Micro coupé : rien n'est écrit. La piste est comblée de silence à la reprise ou à l'arrêt.
-                self._levels[name] = (0.0, time.monotonic())
-                return None, pyaudio.paContinue
-            peak = float(np.abs(samples).max()) / 32768.0 if len(samples) else 0.0
-            self._levels[name] = (peak, time.monotonic())
-            if self.state == "recording":
-                t_start = self.elapsed() - frame_count / rate
-                self._queue.put((name, t_start, in_data, channels, rate))
+            self._on_audio(name, in_data, channels, rate, frame_count)
             return None, pyaudio.paContinue
 
         return self._pa.open(
@@ -248,6 +249,19 @@ class Recorder:
             frames_per_buffer=max(256, rate // 20),
             stream_callback=callback,
         )
+
+    def _on_audio(self, name: str, data: bytes, channels: int, rate: int, frames: int) -> None:
+        """Un bloc audio reçu d'un périphérique (appelé depuis le fil audio : ne doit jamais bloquer)."""
+        if name == "mic" and self.mic_muted:
+            # Micro coupé : rien n'est écrit. La piste est comblée de silence à la reprise ou à l'arrêt.
+            self._levels[name] = (0.0, time.monotonic())
+            return
+        samples = np.frombuffer(data[: len(data) // 2 * 2], dtype=np.int16)
+        peak = float(np.abs(samples).max()) / 32768.0 if len(samples) else 0.0
+        self._levels[name] = (peak, time.monotonic())
+        if self.state == "recording":
+            t_start = self.elapsed() - frames / rate
+            self._queue.put((name, t_start, data, channels, rate))
 
     def _close_streams(self) -> None:
         for s in self._streams:
@@ -310,3 +324,11 @@ def recorded_duration(folder: Path) -> float:
     """Durée d'après la taille des fichiers PCM (sert à la reprise après plantage)."""
     sizes = [(folder / n).stat().st_size for n in (MIC_PCM, SYS_PCM) if (folder / n).exists()]
     return max(sizes, default=0) / 2 / RATE
+
+def make_recorder() -> Recorder:
+    """L'enregistreur de la plateforme : WASAPI sous Windows, CoreAudio + ScreenCaptureKit sous macOS."""
+    if sys.platform == "darwin":
+        from .recorder_mac import MacRecorder
+
+        return MacRecorder()
+    return Recorder()

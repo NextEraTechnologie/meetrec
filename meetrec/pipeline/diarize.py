@@ -43,6 +43,8 @@ class Turn:
 
 
 def _threads() -> int:
+    if os.environ.get("MEETREC_THREADS", "").isdigit():  # serveur : fixer le nombre de coeurs utilisés
+        return max(1, int(os.environ["MEETREC_THREADS"]))
     return max(1, min(8, (os.cpu_count() or 4) - 2))
 
 
