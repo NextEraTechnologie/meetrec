@@ -47,4 +47,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" build/*.dmg --clobber
+        run: |
+          # la release peut ne pas exister encore (l'installateur Windows se construit en parallèle) : on la crée au besoin
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "MeetRec ${GITHUB_REF_NAME#v}" --notes "MeetRec ${GITHUB_REF_NAME#v}"
+          gh release upload "$GITHUB_REF_NAME" build/*.dmg --clobber

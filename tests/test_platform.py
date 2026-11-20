@@ -139,7 +139,8 @@ def test_mac_recorder_writes_mic_and_system_tracks(fake_sounddevice, monkeypatch
     assert rec.state == "idle" and 0.9 < duration < 3.0
     total = int(duration * RATE)
     mic, sysb = (folder / MIC_PCM).stat().st_size // 2, (folder / SYS_PCM).stat().st_size // 2
-    assert abs(mic - total) <= RATE // 10 and abs(sysb - total) <= RATE // 10  # deux pistes de même durée
+    # les deux pistes couvrent toute la durée ; le faux programme peut avoir mis jusqu'à 0,5 s de son en tampon avant le début
+    assert abs(mic - total) <= RATE // 10 and total - RATE // 10 <= sysb <= total + RATE
     audio = np.frombuffer((folder / SYS_PCM).read_bytes(), dtype="<i2")
     assert (np.abs(audio.astype(int) - 0x1010) <= 2).sum() > RATE // 2  # le son du programme de capture est dans la piste « PC »
 
