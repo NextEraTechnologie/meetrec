@@ -1,4 +1,4 @@
-﻿"""Correction de la transcription, contexte (visio, calendrier), sauvegarde, Hermes par fichier."""
+"""Correction de la transcription, contexte (visio, calendrier), sauvegarde, Hermes par fichier."""
 from __future__ import annotations
 
 import sqlite3
@@ -174,7 +174,7 @@ def test_summarize_corrects_with_calendar_context_then_summarizes(monkeypatch, t
             return "## Résumé\nok"
 
     llm = Fake("")
-    monkeypatch.setattr(summarize_pkg, "make_llm", lambda settings: llm)
+    monkeypatch.setattr(summarize_pkg, "make_llm", lambda settings, role="main": llm)
     store = Store(tmp_path / "m.db")
     folder = tmp_path / "reunion"
     folder.mkdir()
@@ -202,7 +202,7 @@ def test_summarize_skips_correction_without_context(monkeypatch, tmp_path: Path)
 
     monkeypatch.setattr(config, "get_secret", lambda name: "")
     llm = ScriptedLLM("## Résumé\nok")
-    monkeypatch.setattr(summarize_pkg, "make_llm", lambda settings: llm)
+    monkeypatch.setattr(summarize_pkg, "make_llm", lambda settings, role="main": llm)
     store = Store(tmp_path / "m.db")
     mid = store.create_meeting("Réunion", "2026-11-17T10:05:00", str(tmp_path))
     store.replace_transcript(

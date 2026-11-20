@@ -8,7 +8,8 @@ from PySide6.QtWidgets import (
 
 from .. import __version__
 from ..config import (
-    SECRET_ANTHROPIC, SECRET_CALENDAR, SECRET_CLOUD_STT, SECRET_GMAIL, Settings, get_secret, set_secret,
+    SECRET_ANTHROPIC, SECRET_CALENDAR, SECRET_CLOUD_STT, SECRET_GMAIL, SECRET_OPENAI, SECRET_SERVER, Settings, get_secret,
+    set_secret,
 )
 from ..platform.hotkeys import parse_hotkey
 
@@ -118,12 +119,21 @@ class SettingsDialog(QDialog):
 
         # Compte rendu
         self.llm_engine = _combo(
-            [("hermes", "ChatGPT via Hermes (abonnement déjà connecté)"), ("claude", "Claude (API Anthropic)"),
+            [("hermes", "ChatGPT via Hermes (abonnement déjà connecté)"), ("openai", "Fournisseur compatible OpenAI (clé API, OpenRouter, serveur perso…)"),
+             ("claude", "Claude (API Anthropic)"),
              ("ollama", "Ollama (local)"), ("none", "Aucun (traduction locale, pas de compte rendu)")],
             s.llm_engine,
         )
         self.claude_model = QLineEdit(s.claude_model)
         self.anthropic_key = _secret_edit(SECRET_ANTHROPIC)
+        self.openai_url = QLineEdit(s.openai_base_url)
+        self.openai_model = QLineEdit(s.openai_model)
+        self.openai_model.setPlaceholderText("ex. gpt-4.1, llama3.1:70b…")
+        self.openai_key = _secret_edit(SECRET_OPENAI)
+        self.fast_model = QLineEdit(s.llm_fast_model)
+        self.fast_model.setPlaceholderText("Facultatif : modèle plus rapide pour traduction et correction")
+        self.max_chars = QLineEdit(str(s.llm_max_prompt_chars))
+        self.max_chars.setToolTip("Taille maximale d'une demande, en caractères. À baisser pour un petit modèle local.")
         self.ollama_url = QLineEdit(s.ollama_url)
         self.ollama_model = QLineEdit(s.ollama_model)
         self.translate_english = QCheckBox("Traduire aussi les passages en anglais (le darija l'est toujours)")
@@ -132,10 +142,27 @@ class SettingsDialog(QDialog):
         form = QFormLayout(llm)
         form.addRow("Moteur", self.llm_engine)
         form.addRow("", self.translate_english)
+        form.addRow("Adresse du fournisseur OpenAI", self.openai_url)
+        form.addRow("Modèle du fournisseur", self.openai_model)
+        form.addRow("Clé API du fournisseur", self.openai_key)
+        form.addRow("Modèle rapide", self.fast_model)
+        form.addRow("Taille max. d'une demande", self.max_chars)
         form.addRow("Clé API Anthropic", self.anthropic_key)
         form.addRow("Modèle Claude", self.claude_model)
         form.addRow("URL Ollama", self.ollama_url)
         form.addRow("Modèle Ollama", self.ollama_model)
+
+        # Serveur MeetRec
+        self.server_url = QLineEdit(s.server_url)
+        self.server_url.setPlaceholderText("https://meetrec.mondomaine.fr — vide : traitement sur ce PC")
+        self.server_token = _secret_edit(SECRET_SERVER)
+        self.server_test = QPushButton("Tester la connexion")
+        self.server_test.clicked.connect(self._test_server)
+        server_box = QGroupBox("Serveur MeetRec (transcription sur GPU, accès web et téléphone)")
+        form = QFormLayout(server_box)
+        form.addRow("Adresse du serveur", self.server_url)
+        form.addRow("Jeton d'accès", self.server_token)
+        form.addRow("", self.server_test)
 
         # Contexte de la réunion
         self.correct = QCheckBox("Faire corriger les noms, sigles et chiffres de la transcription avant le compte rendu")
@@ -193,7 +220,7 @@ class SettingsDialog(QDialog):
 
         inner = QWidget()
         inner_layout = QVBoxLayout(inner)
-        for box in (general, keys, stt, llm, context_box, exports, mail):
+        for box in (general, server_box, keys, stt, llm, context_box, exports, mail):
             inner_layout.addWidget(box)
         inner_layout.addWidget(self.backup_btn)
         scroll = QScrollArea()  # la fenêtre dépasse la hauteur d'un petit écran
@@ -210,6 +237,24 @@ class SettingsDialog(QDialog):
         path = QFileDialog.getExistingDirectory(self, "Dossier des réunions", self.data_dir.text())
         if path:
             self.data_dir.setText(path)
+
+    def _test_server(self) -> None:
+        import httpx
+        from PySide6.QtWidgets import QMessageBox
+
+        url = self.server_url.text().strip().rstrip("/")
+        token = self.server_token.text().strip() or get_secret(SECRET_SERVER)
+        try:
+            health = httpx.get(f"{url}/api/health", timeout=8.0).json()
+            auth = httpx.get(f"{url}/api/meetings", headers={"Authorization": f"Bearer {token}"}, timeout=8.0)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Serveur", f"Connexion impossible : {exc}")
+            return
+        if auth.status_code == 401:
+            QMessageBox.warning(self, "Serveur", "Le serveur répond, mais le jeton est refusé.")
+        else:
+            gpu = "worker GPU configuré" if health.get("worker") else "transcription sur le serveur lui-même"
+            QMessageBox.information(self, "Serveur", f"Connecté (version {health.get('version', '?')}) — {gpu}.")
 
     def _backup(self) -> None:
         from pathlib import Path
@@ -259,6 +304,14 @@ class SettingsDialog(QDialog):
         s.diarize = self.diarize.isChecked()
         s.llm_engine = self.llm_engine.currentData()
         s.claude_model = self.claude_model.text().strip()
+        s.openai_base_url = self.openai_url.text().strip().rstrip("/")
+        s.openai_model = self.openai_model.text().strip()
+        s.llm_fast_model = self.fast_model.text().strip()
+        try:
+            s.llm_max_prompt_chars = max(4000, int(self.max_chars.text().strip()))
+        except ValueError:
+            pass
+        s.server_url = self.server_url.text().strip().rstrip("/")
         s.ollama_url = self.ollama_url.text().strip().rstrip("/")
         s.ollama_model = self.ollama_model.text().strip()
         s.export_md = self.export_md.isChecked()
@@ -268,6 +321,8 @@ class SettingsDialog(QDialog):
         s.email_enabled = self.email_enabled.isChecked()
         s.email_address = self.email_address.text().strip()
         s.save()
+        set_secret(SECRET_OPENAI, self.openai_key.text().strip())
+        set_secret(SECRET_SERVER, self.server_token.text().strip())
         set_secret(SECRET_GMAIL, self.email_password.text().strip())
         set_secret(SECRET_CALENDAR, self.calendar.text().strip())
         set_secret(SECRET_CLOUD_STT, self.cloud_key.text().strip())

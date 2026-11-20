@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e1f24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>MeetRec</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="screen" hidden>
+  <form id="login-form" class="card narrow">
+    <h1>MeetRec</h1>
+    <p class="muted">Entrez le jeton d'accès de votre serveur.</p>
+    <input id="token" type="password" autocomplete="current-password" placeholder="Jeton d'accès" required>
+    <button class="primary" type="submit">Se connecter</button>
+    <p id="login-error" class="error"></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <button id="back" class="icon" hidden aria-label="Retour">←</button>
+    <h1>MeetRec</h1>
+    <span id="jobs" class="pill" hidden></span>
+    <span class="spacer"></span>
+    <button id="btn-record" class="primary">● Enregistrer</button>
+    <button id="btn-settings" class="icon" aria-label="Réglages">⚙</button>
+  </header>
+  <main>
+    <section id="list-pane">
+      <input id="search" type="search" placeholder="Rechercher dans les réunions…">
+      <ul id="meetings"></ul>
+      <p id="empty" class="muted" hidden>Aucune réunion. Enregistrez-en une, ou importez un fichier audio.</p>
+    </section>
+    <section id="detail-pane">
+      <p id="no-selection" class="muted">Sélectionnez une réunion.</p>
+      <div id="detail" hidden>
+        <input id="title" class="title">
+        <p id="info" class="muted"></p>
+        <div id="progress" class="progress" hidden><div id="bar"></div><span id="progress-text"></span></div>
+        <audio id="player" controls preload="none"></audio>
+        <nav class="tabs">
+          <button data-tab="summary" class="on">Compte rendu</button>
+          <button data-tab="transcript">Transcription</button>
+          <button data-tab="speakers">Locuteurs</button>
+        </nav>
+        <div id="tab-summary" class="tab md"></div>
+        <div id="tab-transcript" class="tab" hidden></div>
+        <div id="tab-speakers" class="tab" hidden></div>
+        <div class="actions">
+          <a id="dl-md" class="btn" download>Markdown</a>
+          <a id="dl-docx" class="btn" download>Word</a>
+          <button id="redo-summary">Refaire le compte rendu</button>
+          <button id="redo-all">Retranscrire</button>
+          <button id="delete" class="danger">Supprimer</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="record-dialog">
+  <form method="dialog" class="card">
+    <h2>Nouvel enregistrement</h2>
+    <p class="muted">Le micro de cet appareil. Pour capter aussi le son du PC en visioconférence, utilisez le widget Windows.</p>
+    <p id="rec-timer" class="timer">00:00:00</p>
+    <canvas id="rec-meter" width="300" height="12"></canvas>
+    <label class="check"><input type="checkbox" id="rec-diarize" checked> Séparer les voix des participants</label>
+    <p id="rec-status" class="muted"></p>
+    <div class="row">
+      <button id="rec-start" class="primary" type="button">● Démarrer</button>
+      <button id="rec-stop" type="button" hidden>■ Arrêter et traiter</button>
+      <label class="btn">Importer un fichier<input id="rec-file" type="file" accept="audio/*,video/*" hidden></label>
+      <button id="rec-close" type="button">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings-dialog">
+  <form method="dialog" class="card wide" id="settings-form">
+    <h2>Réglages du serveur</h2>
+    <div id="settings-fields"></div>
+    <h3>Voix mémorisées</h3>
+    <ul id="voices" class="plain"></ul>
+    <p id="settings-msg" class="muted"></p>
+    <div class="row">
+      <button class="primary" type="submit" id="settings-save">Enregistrer</button>
+      <button type="button" id="settings-close">Fermer</button>
+      <button type="button" id="logout" class="danger">Se déconnecter</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

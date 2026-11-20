@@ -1,17 +1,13 @@
 """Traitement d'une réunion en arrière-plan : compression → transcription → locuteurs → compte rendu → exports."""
 from __future__ import annotations
 
-import traceback
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QThread, Signal
-
-from ..audio.encode import encode_folder, load_tracks
+from ..audio.encode import encode_folder
 from ..config import VOICES_DB, Settings
 from ..store.db import Store
 from ..store.voices import VoiceStore
-from .transcribe.base import is_silent, normalize_level
 
 Report = Callable[[str], None]
 
@@ -29,7 +25,7 @@ def percent_of(message: str, current: int = 0) -> int:
         base, span = (4, 33) if m.group(1) == "micro" else (37, 33)
         value = base + span * int(m.group(2)) / 100
     else:
-        steps = (("Compression", 1), ("Chargement", 3), ("Analyse des voix", 72), ("Traduction", 80), ("Lecture des captures", 84),
+        steps = (("Compression", 1), ("Démarrage du GPU", 2), ("Transfert", 3), ("Chargement", 3), ("Analyse des voix", 72), ("Traduction", 80), ("Lecture des captures", 84),
                  ("Correction", 86), ("Rédaction", 88), ("Export", 97), ("Envoi", 99))
         value = next((v for prefix, v in steps if message.startswith(prefix)), current)
     return max(current, min(99, int(value)))
@@ -38,60 +34,19 @@ def percent_of(message: str, current: int = 0) -> int:
 def transcribe_meeting(meeting_id: int, settings: Settings, store: Store, report: Report,
                        voices_store: VoiceStore | None = None) -> str:
     """Transcrit et sépare les voix. Renvoie un avertissement éventuel (GPU saturé…), vide sinon."""
-    from .merge import assign_speakers, merge_tracks, resolve_names, typed_names
-    from .transcribe import make_transcriber
-    from .transcribe.local_whisper import join_close_segments
+    from .analyze import TRACKS, make_analyzer
+    from .merge import merge_tracks, resolve_names, typed_names
 
     voices_store = voices_store or VoiceStore(VOICES_DB)
 
     folder = Path(store.get_meeting(meeting_id)["folder"])
     report("Chargement de l'audio…")
-    tracks = dict(zip(("mic", "sys"), load_tracks(folder)))
-    labels = {"mic": "micro", "sys": "son du PC"}
-    transcriber = make_transcriber(settings)
-    results = {"mic": [], "sys": []}
-    try:
-        for track, audio in tracks.items():
-            if is_silent(audio):
-                continue
-            last = [-1]
-
-            def on_progress(fraction: float, track=track, last=last) -> None:
-                pct = int(fraction * 100)
-                if pct != last[0]:
-                    last[0] = pct
-                    report(f"Transcription ({labels[track]}) : {pct} %")
-
-            report(f"Transcription ({labels[track]})…")
-            # Micro lointain (réunion en salle) : amplifié pour la reconnaissance vocale seulement,
-            # ce qui évite boucles et mots inventés sur les enregistrements faibles
-            results[track] = transcriber.transcribe(normalize_level(audio), on_progress)
-    finally:
-        transcriber.close()
-    notice = getattr(transcriber, "notice", "")
-    if notice:
-        report(notice)
-
-    # Séparation des voix : regroupement fin, puis fusion des groupes de même empreinte vocale
-    embeddings: dict[str, object] = {}
-    model = ""
-    embedder = None
-    for track, segments in results.items():
-        turns = []
-        if segments and settings.diarize:
-            from .diarize import VoiceEmbedder, diarize, refine
-
-            report(f"Analyse des voix ({labels[track]})…")
-            try:
-                embedder = embedder or VoiceEmbedder()
-                model = embedder.model
-                turns = diarize(tracks[track], threshold=settings.voice_cluster_threshold)
-                turns, voices = refine(tracks[track], turns, embedder, settings.voice_merge_threshold)
-                embeddings.update({f"{track}:{speaker}": emb for speaker, emb in voices.items()})
-            except Exception as exc:  # l'analyse des voix ne doit pas faire perdre la transcription
-                report(f"Séparation des locuteurs indisponible : {exc}")
-        assign_speakers(segments, turns, track)
-        results[track] = join_close_segments(segments)
+    analyzer = make_analyzer(settings)  # sur cette machine, ou sur le worker GPU
+    analysis = analyzer.analyze(folder, report)
+    results = {track: analysis.tracks[track].segments if track in analysis.tracks else [] for track in TRACKS}
+    embeddings = {key: emb for track in analysis.tracks.values() for key, emb in track.voices.items()}
+    model = analysis.model
+    notice = analysis.notice
 
     segments, defaults = merge_tracks(results["mic"], results["sys"])
     embeddings = {key: emb for key, emb in embeddings.items() if key in defaults}
@@ -112,9 +67,8 @@ def transcribe_meeting(meeting_id: int, settings: Settings, store: Store, report
         names,
     )
     voices_store.save_meeting(str(folder), model, embeddings, recognized)
-    store.update_meeting(meeting_id, engine=transcriber.name)
+    store.update_meeting(meeting_id, engine=analysis.engine)
     return notice
-
 
 def summarize(meeting_id: int, settings: Settings, store: Store, report: Report) -> str:
     """Traduit en français puis rédige le compte rendu. Renvoie un avertissement éventuel (chaîne vide sinon).
@@ -132,9 +86,10 @@ def summarize(meeting_id: int, settings: Settings, store: Store, report: Report)
     if not rows:
         return ""
     warning = ""
-    llm = None
+    llm = fast = None
     try:
         llm = make_llm(settings)
+        fast = make_llm(settings, "fast")  # modèle plus rapide pour la traduction et la correction, s'il est choisi
     except LLMError as exc:
         warning = str(exc)
 
@@ -151,7 +106,7 @@ def summarize(meeting_id: int, settings: Settings, store: Store, report: Report)
                 saved.update(batch)
 
             try:
-                translate_to_french(llm, rows, store.speakers(meeting_id), langs, on_batch=save_batch)
+                translate_to_french(fast, rows, store.speakers(meeting_id), langs, on_batch=save_batch)
                 translated = True
             except LLMError as exc:
                 warning = str(exc)
@@ -196,7 +151,7 @@ def summarize(meeting_id: int, settings: Settings, store: Store, report: Report)
         report("Correction de la transcription…")
         try:
             title = store.get_meeting(meeting_id)["title"]
-            correct_segments(llm, [dict(r) for r in store.list_segments(meeting_id)], store.speakers(meeting_id),
+            correct_segments(fast, [dict(r) for r in store.list_segments(meeting_id)], store.speakers(meeting_id),
                              build_context(participants, screen_notes, title), on_batch=store.set_corrections)
         except LLMError as exc:
             warning = (warning + " " if warning else "") + f"Correction de la transcription impossible : {exc}"
@@ -250,24 +205,3 @@ def process_meeting(meeting_id: int, settings: Settings, store: Store, report: R
         warning = " ".join(w for w in (warning, mail_warning) if w)
     store.update_meeting(meeting_id, status="done", error=warning)
     return warning
-
-
-class ProcessingJob(QThread):
-    progress = Signal(str)
-    done = Signal(int, str)  # id de la réunion, message d'erreur (vide si tout va bien)
-
-    def __init__(self, meeting_id: int, settings: Settings, store: Store, summary_only: bool = False, parent=None):
-        super().__init__(parent)
-        self.meeting_id = meeting_id
-        self.settings = settings
-        self.store = store
-        self.summary_only = summary_only
-
-    def run(self) -> None:
-        try:
-            warning = process_meeting(self.meeting_id, self.settings, self.store, self.progress.emit, self.summary_only)
-            self.done.emit(self.meeting_id, warning)
-        except Exception as exc:
-            traceback.print_exc()
-            self.store.update_meeting(self.meeting_id, status="error", error=str(exc))
-            self.done.emit(self.meeting_id, str(exc))

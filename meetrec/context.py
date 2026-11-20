@@ -1,4 +1,4 @@
-﻿"""Contexte d'une réunion : titre de la visio (fenêtre ouverte) et participants (calendrier iCalendar).
+"""Contexte d'une réunion : titre de la visio (fenêtre ouverte) et participants (calendrier iCalendar).
 
 - Au démarrage et à l'arrêt de l'enregistrement, les titres des fenêtres de visio (Teams, Zoom, Meet, Webex…)
   sont notés dans <réunion>/contexte.json.

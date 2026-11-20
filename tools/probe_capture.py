@@ -1,4 +1,4 @@
-﻿"""Liste les fenêtres visibles de MeetRec qui ne sont PAS exclues des partages d'écran.
+"""Liste les fenêtres visibles de MeetRec qui ne sont PAS exclues des partages d'écran.
 
 Affiche widget, infobulle, menu, réglages, historique et boîte de dialogue, puis énumère toutes les
 fenêtres Windows du processus (y compris celles que Qt crée lui-même : ombres, popups).

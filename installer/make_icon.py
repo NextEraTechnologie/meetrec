@@ -1,4 +1,4 @@
-﻿"""Génère l'icône de l'application (installer/meetrec.ico) avec Qt."""
+"""Génère l'icône de l'application (installer/meetrec.ico) avec Qt."""
 from pathlib import Path
 
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter

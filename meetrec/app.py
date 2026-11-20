@@ -161,7 +161,7 @@ class Controller(QObject):
     def _next_job(self) -> None:
         if self._job is not None or not self._jobs:
             return
-        from .pipeline.job import ProcessingJob
+        from .pipeline.qt_job import ProcessingJob
 
         meeting_id, summary_only = self._jobs.pop(0)
         job = ProcessingJob(meeting_id, self.settings, self.store, summary_only=summary_only, parent=self)
