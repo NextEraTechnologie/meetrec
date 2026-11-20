@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,7 +82,15 @@ def main() -> int:
     if run(GIT, "status", "--porcelain", capture=True):  # rien à commiter si le numéro est déjà à jour
         run(GIT, "commit", "-m", f"Version {version}", "-m", "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>")
     run(GIT, "tag", "-a", tag, "-m", f"MeetRec {version}")
-    run(GIT, "push", "origin", "HEAD", "--tags")
+    # Le hook post-commit pousse déjà HEAD en arrière-plan : on le laisse finir, puis on vérifie plutôt que de se
+    # battre pour le verrou de la branche distante
+    time.sleep(6)
+    subprocess.run((GIT, "push", "origin", "HEAD"), cwd=ROOT, capture_output=True)
+    head = run(GIT, "rev-parse", "HEAD", capture=True)
+    remote = run(GIT, "ls-remote", "origin", "refs/heads/main", capture=True).split("\t")[0]
+    if head != remote:
+        sys.exit("La branche main distante n'est pas à jour : relancez la publication.")
+    run(GIT, "push", "origin", tag)
 
     command = [GH, "release", "create", tag, "--title", f"MeetRec {version}", "--notes", notes or f"MeetRec {version}"]
     if not args.no_build:
